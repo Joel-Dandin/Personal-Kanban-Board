@@ -1,8 +1,10 @@
+export type TaskStatus = 'todo' | 'in_progress' | 'done';
+
 export interface Task {
   id: number;
   title: string;
   description: string;
-  status: 'todo' | 'in_progress' | 'done';
+  status: TaskStatus;
   startDate: string;
   endDate: string;
   color: string;
@@ -23,22 +25,20 @@ export interface Settings {
   value: string;
 }
 
-export interface ActiveTimer {
+export type ActiveTimer = {
   taskId: number;
   startTime: string;
-}
-
-export type TaskStatus = Task['status'];
+};
 
 export const TASK_COLORS = [
-  '#ef4444', // red
-  '#f97316', // orange
-  '#eab308', // yellow
-  '#22c55e', // green
-  '#14b8a6', // teal
-  '#3b82f6', // blue
-  '#8b5cf6', // violet
-  '#ec4899', // pink
+  '#ef4444',
+  '#f97316',
+  '#eab308',
+  '#22c55e',
+  '#14b8a6',
+  '#3b82f6',
+  '#8b5cf6',
+  '#ec4899',
 ] as const;
 
 export const DEFAULT_WORK_HOURS = 8.5;

@@ -15,7 +15,7 @@ import {
   RiStopFill,
   RiTimerLine,
 } from '@remixicon/react';
-import { Task } from '@/lib/models';
+import type { Task } from '@/lib/models';
 import {
   getAllTasks,
   createTimeEntry,

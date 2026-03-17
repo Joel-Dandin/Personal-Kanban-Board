@@ -19,8 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { TASK_COLORS, Task, TaskStatus } from '@/lib/models';
-
+import { TASK_COLORS } from '@/lib/models';
+import type { Task, TaskStatus } from '@/lib/models';
 interface TaskDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;

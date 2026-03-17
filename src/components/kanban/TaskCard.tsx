@@ -1,7 +1,7 @@
 import { format, differenceInDays, parseISO } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Task } from '@/lib/models';
+import type { Task } from '@/lib/models';
 import { RiTimeLine, RiEditLine, RiDeleteBinLine } from '@remixicon/react';
 
 interface TaskCardProps {

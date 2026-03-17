@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RiArrowLeftSLine, RiArrowRightSLine, RiTimeLine } from '@remixicon/react';
-import { Task, TimeEntry } from '@/lib/models';
+import type { Task, TimeEntry } from '@/lib/models';
 import { getAllTasks, getTimeEntriesInRange, getSetting } from '@/lib/db';
 
 export function TimeGrid() {
