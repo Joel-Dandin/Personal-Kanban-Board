@@ -12,7 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TimerRouteImport } from './routes/timer'
 import { Route as TimeRouteImport } from './routes/time'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as PlanRouteImport } from './routes/plan'
 import { Route as KanbanRouteImport } from './routes/kanban'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
 
 const TimerRoute = TimerRouteImport.update({
@@ -30,9 +32,19 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlanRoute = PlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const KanbanRoute = KanbanRouteImport.update({
   id: '/kanban',
   path: '/kanban',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -43,14 +55,18 @@ const IndexRoute = IndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
   '/kanban': typeof KanbanRoute
+  '/plan': typeof PlanRoute
   '/settings': typeof SettingsRoute
   '/time': typeof TimeRoute
   '/timer': typeof TimerRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
   '/kanban': typeof KanbanRoute
+  '/plan': typeof PlanRoute
   '/settings': typeof SettingsRoute
   '/time': typeof TimeRoute
   '/timer': typeof TimerRoute
@@ -58,22 +74,48 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dashboard': typeof DashboardRoute
   '/kanban': typeof KanbanRoute
+  '/plan': typeof PlanRoute
   '/settings': typeof SettingsRoute
   '/time': typeof TimeRoute
   '/timer': typeof TimerRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/kanban' | '/settings' | '/time' | '/timer'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/kanban'
+    | '/plan'
+    | '/settings'
+    | '/time'
+    | '/timer'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/kanban' | '/settings' | '/time' | '/timer'
-  id: '__root__' | '/' | '/kanban' | '/settings' | '/time' | '/timer'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/kanban'
+    | '/plan'
+    | '/settings'
+    | '/time'
+    | '/timer'
+  id:
+    | '__root__'
+    | '/'
+    | '/dashboard'
+    | '/kanban'
+    | '/plan'
+    | '/settings'
+    | '/time'
+    | '/timer'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DashboardRoute: typeof DashboardRoute
   KanbanRoute: typeof KanbanRoute
+  PlanRoute: typeof PlanRoute
   SettingsRoute: typeof SettingsRoute
   TimeRoute: typeof TimeRoute
   TimerRoute: typeof TimerRoute
@@ -102,11 +144,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plan': {
+      id: '/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof PlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/kanban': {
       id: '/kanban'
       path: '/kanban'
       fullPath: '/kanban'
       preLoaderRoute: typeof KanbanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -121,7 +177,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DashboardRoute: DashboardRoute,
   KanbanRoute: KanbanRoute,
+  PlanRoute: PlanRoute,
   SettingsRoute: SettingsRoute,
   TimeRoute: TimeRoute,
   TimerRoute: TimerRoute,

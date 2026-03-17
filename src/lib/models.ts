@@ -5,9 +5,18 @@ export interface Task {
   title: string;
   description: string;
   status: TaskStatus;
-  startDate: string;
-  endDate: string;
   color: string;
+  estimatedHours?: number;
+  createdAt: string;
+}
+
+export interface Plan {
+  id: number;
+  taskId: number;
+  name: string;
+  date: string;
+  startTime: string;
+  endTime: string;
   createdAt: string;
 }
 

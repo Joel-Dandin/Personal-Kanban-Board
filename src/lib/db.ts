@@ -1,283 +1,225 @@
-import initSqlJs from 'sql.js';
+import Dexie, { type Table } from 'dexie';
+import type { Task, TimeEntry, Plan } from './models';
 
-type SqlJsDatabase = Awaited<ReturnType<typeof initSqlJs>> extends Promise<infer T> ? T extends { Database: new (args: unknown) => infer D } ? D : never : never;
+export interface StoredSetting {
+  key: string;
+  value: string;
+}
 
-let db: SqlJsDatabase | null = null;
-let dbInitPromise: Promise<SqlJsDatabase> | null = null;
-const DB_KEY = 'kanban_db';
+export interface ExportedData {
+  version: 1;
+  exportedAt: string;
+  tasks: Task[];
+  plans: Plan[];
+  timeEntries: TimeEntry[];
+  settings: StoredSetting[];
+}
 
-async function initDb(): Promise<SqlJsDatabase> {
-  if (db) return db;
+class KanbanDatabase extends Dexie {
+  tasks!: Table<Task, number>;
+  plans!: Table<Plan, number>;
+  timeEntries!: Table<TimeEntry, number>;
+  settings!: Table<StoredSetting, string>;
 
-  const SQL = await initSqlJs({
-    locateFile: (file: string) => `https://sql.js.org/dist/${file}`,
+  constructor() {
+    super('KanbanBoard');
+    this.version(2).stores({
+      tasks: '++id, status, createdAt',
+      plans: '++id, taskId, date, createdAt',
+      timeEntries: '++id, taskId, date, startTime',
+      settings: 'key',
+    });
+  }
+}
+
+const db = new KanbanDatabase();
+
+export async function getAllTasks(): Promise<Task[]> {
+  return db.tasks.orderBy('createdAt').reverse().toArray();
+}
+
+export async function getTaskById(id: number): Promise<Task | undefined> {
+  return db.tasks.get(id);
+}
+
+export async function createTask(task: Omit<Task, 'id' | 'createdAt'>): Promise<number> {
+  const createdAt = new Date().toISOString();
+  return db.tasks.add({ ...task, createdAt } as Task);
+}
+
+export async function updateTask(id: number, task: Partial<Omit<Task, 'id' | 'createdAt'>>): Promise<void> {
+  await db.tasks.update(id, task);
+}
+
+export async function deleteTask(id: number): Promise<void> {
+  await db.transaction('rw', [db.tasks, db.plans, db.timeEntries], async () => {
+    await db.plans.where('taskId').equals(id).delete();
+    await db.timeEntries.where('taskId').equals(id).delete();
+    await db.tasks.delete(id);
   });
-
-  const savedData = localStorage.getItem(DB_KEY);
-  if (savedData) {
-    const data = new Uint8Array(JSON.parse(savedData));
-    db = new SQL.Database(data);
-  } else {
-    db = new SQL.Database();
-    initializeSchema(db);
-  }
-
-  saveDb();
-  return db;
 }
 
-function getDbAsync(): Promise<SqlJsDatabase> {
-  if (db) return Promise.resolve(db);
-  if (!dbInitPromise) {
-    dbInitPromise = initDb();
-  }
-  return dbInitPromise;
+export async function getAllPlans(): Promise<Plan[]> {
+  return db.plans.orderBy('date').toArray();
 }
 
-function saveDb(): void {
-  if (!db) return;
-  const data = db.export();
-  const arr = Array.from(data);
-  localStorage.setItem(DB_KEY, JSON.stringify(arr));
+export async function getPlansForTask(taskId: number): Promise<Plan[]> {
+  return db.plans.where('taskId').equals(taskId).sortBy('date');
 }
 
-function initializeSchema(database: SqlJsDatabase): void {
-  database.run(`
-    CREATE TABLE IF NOT EXISTS tasks (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      title TEXT NOT NULL,
-      description TEXT DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'todo',
-      startDate TEXT NOT NULL,
-      endDate TEXT NOT NULL,
-      color TEXT NOT NULL DEFAULT '#3b82f6',
-      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-  `);
+export async function getPlansForDate(date: string): Promise<Plan[]> {
+  return db.plans.where('date').equals(date).toArray();
+}
 
-  database.run(`
-    CREATE TABLE IF NOT EXISTS time_entries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      taskId INTEGER NOT NULL,
-      date TEXT NOT NULL,
-      startTime TEXT NOT NULL,
-      endTime TEXT,
-      duration REAL DEFAULT 0,
-      FOREIGN KEY (taskId) REFERENCES tasks(id) ON DELETE CASCADE
-    );
-  `);
+export async function getPlansInRange(startDate: string, endDate: string): Promise<Plan[]> {
+  return db.plans
+    .where('date')
+    .between(startDate, endDate, true, true)
+    .toArray();
+}
 
-  database.run(`
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    );
-  `);
+export async function createPlan(plan: Omit<Plan, 'id' | 'createdAt'>): Promise<number> {
+  const createdAt = new Date().toISOString();
+  return db.plans.add({ ...plan, createdAt } as Plan);
+}
 
-  const defaultSettings = [
+export async function updatePlan(id: number, plan: Partial<Omit<Plan, 'id' | 'createdAt'>>): Promise<void> {
+  await db.plans.update(id, plan);
+}
+
+export async function deletePlan(id: number): Promise<void> {
+  await db.plans.delete(id);
+}
+
+export async function getTimeEntriesForTask(taskId: number): Promise<TimeEntry[]> {
+  return db.timeEntries.where('taskId').equals(taskId).sortBy('date');
+}
+
+export async function getTimeEntriesForDate(date: string): Promise<TimeEntry[]> {
+  return db.timeEntries.where('date').equals(date).toArray();
+}
+
+export async function getTimeEntriesInRange(startDate: string, endDate: string): Promise<TimeEntry[]> {
+  return db.timeEntries
+    .where('date')
+    .between(startDate, endDate, true, true)
+    .toArray();
+}
+
+export async function createTimeEntry(entry: Omit<TimeEntry, 'id'>): Promise<number> {
+  return db.timeEntries.add(entry as TimeEntry);
+}
+
+export async function updateTimeEntry(id: number, entry: Partial<Pick<TimeEntry, 'endTime' | 'duration'>>): Promise<void> {
+  await db.timeEntries.update(id, entry);
+}
+
+export async function deleteTimeEntry(id: number): Promise<void> {
+  await db.timeEntries.delete(id);
+}
+
+export async function getSetting(key: string): Promise<string | null> {
+  const setting = await db.settings.get(key);
+  return setting?.value ?? null;
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  await db.settings.put({ key, value });
+}
+
+export async function getSettings(): Promise<Record<string, string>> {
+  const all = await db.settings.toArray();
+  return Object.fromEntries(all.map(s => [s.key, s.value]));
+}
+
+export async function getTotalTimeForTask(taskId: number): Promise<number> {
+  const entries = await db.timeEntries.where('taskId').equals(taskId).toArray();
+  return entries.reduce((sum, e) => sum + (e.duration ?? 0), 0);
+}
+
+export async function getAllTimeEntries(): Promise<TimeEntry[]> {
+  return db.timeEntries.orderBy('date').reverse().toArray();
+}
+
+export async function initializeDefaultSettings(): Promise<void> {
+  const defaults = [
     ['workHoursPerDay', '8.5'],
     ['workStartHour', '9'],
     ['workEndHour', '17.5'],
   ];
-
-  for (const [key, value] of defaultSettings) {
-    database.run('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [key, value]);
-  }
-
-  try {
-    database.run('CREATE INDEX IF NOT EXISTS idx_time_entries_taskId ON time_entries(taskId)');
-    database.run('CREATE INDEX IF NOT EXISTS idx_time_entries_date ON time_entries(date)');
-  } catch (e) {
-    // Indexes might already exist
+  for (const [key, value] of defaults) {
+    const existing = await db.settings.get(key);
+    if (!existing) {
+      await db.settings.put({ key, value });
+    }
   }
 }
 
-export async function getAllTasks(): Promise<unknown[]> {
-  const database = await getDbAsync();
-  const results = database.exec('SELECT * FROM tasks ORDER BY createdAt DESC');
-  if (results.length === 0) return [];
-  
-  const columns = results[0].columns;
-  return results[0].values.map(row => {
-    const obj: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      obj[col] = row[i];
-    });
-    return obj;
-  });
+export async function exportData(): Promise<string> {
+  const tasks = await db.tasks.toArray();
+  const plans = await db.plans.toArray();
+  const timeEntries = await db.timeEntries.toArray();
+  const settings = await db.settings.toArray();
+
+  const data: ExportedData = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    tasks,
+    plans,
+    timeEntries,
+    settings,
+  };
+
+  return JSON.stringify(data, null, 2);
 }
 
-export async function getTaskById(id: number): Promise<unknown | undefined> {
-  const database = await getDbAsync();
-  const stmt = database.prepare('SELECT * FROM tasks WHERE id = ?');
-  stmt.bind([id]);
-  if (stmt.step()) {
-    const row = stmt.getAsObject();
-    stmt.free();
-    return row;
+export async function importData(jsonString: string): Promise<void> {
+  const data = JSON.parse(jsonString) as ExportedData;
+
+  if (!data.version || !data.tasks) {
+    throw new Error('Invalid import file format');
   }
-  stmt.free();
-  return undefined;
-}
 
-export async function createTask(task: Omit<import('./models').Task, 'id' | 'createdAt'>): Promise<number> {
-  const database = await getDbAsync();
-  const createdAt = new Date().toISOString();
-  database.run(
-    `INSERT INTO tasks (title, description, status, startDate, endDate, color, createdAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [task.title, task.description, task.status, task.startDate, task.endDate, task.color, createdAt]
-  );
-  const result = database.exec('SELECT last_insert_rowid() as id');
-  saveDb();
-  return result[0].values[0][0] as number;
-}
+  await db.transaction('rw', [db.tasks, db.plans, db.timeEntries, db.settings], async () => {
+    await db.tasks.clear();
+    await db.plans.clear();
+    await db.timeEntries.clear();
+    await db.settings.clear();
 
-export async function updateTask(id: number, task: Partial<Omit<import('./models').Task, 'id' | 'createdAt'>>): void {
-  const database = await getDbAsync();
-  const fields = Object.keys(task).map(key => `${key} = ?`).join(', ');
-  const values = Object.values(task);
-  database.run(`UPDATE tasks SET ${fields} WHERE id = ?`, [...values, id]);
-  saveDb();
-}
+    if (data.tasks.length > 0) {
+      await db.tasks.bulkAdd(data.tasks);
+    }
 
-export async function deleteTask(id: number): Promise<void> {
-  const database = await getDbAsync();
-  database.run('DELETE FROM time_entries WHERE taskId = ?', [id]);
-  database.run('DELETE FROM tasks WHERE id = ?', [id]);
-  saveDb();
-}
+    if (data.plans?.length > 0) {
+      await db.plans.bulkAdd(data.plans);
+    }
 
-export async function getTimeEntriesForTask(taskId: number): Promise<unknown[]> {
-  const database = await getDbAsync();
-  const results = database.exec('SELECT * FROM time_entries WHERE taskId = ? ORDER BY date, startTime', [taskId]);
-  if (results.length === 0) return [];
-  
-  const columns = results[0].columns;
-  return results[0].values.map(row => {
-    const obj: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      obj[col] = row[i];
-    });
-    return obj;
+    if (data.timeEntries.length > 0) {
+      await db.timeEntries.bulkAdd(data.timeEntries);
+    }
+
+    if (data.settings.length > 0) {
+      await db.settings.bulkAdd(data.settings);
+    }
   });
 }
 
-export async function getTimeEntriesForDate(date: string): Promise<unknown[]> {
-  const database = await getDbAsync();
-  const results = database.exec(`
-    SELECT te.*, t.title, t.color
-    FROM time_entries te
-    JOIN tasks t ON te.taskId = t.id
-    WHERE te.date = ?
-    ORDER BY te.startTime
-  `, [date]);
-  if (results.length === 0) return [];
-  
-  const columns = results[0].columns;
-  return results[0].values.map(row => {
-    const obj: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      obj[col] = row[i];
-    });
-    return obj;
+export function downloadExportedData(filename?: string): void {
+  exportData().then(json => {
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const date = new Date().toISOString().split('T')[0];
+    a.href = url;
+    a.download = filename || 'kanban-data-' + date + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   });
 }
 
-export async function getTimeEntriesInRange(startDate: string, endDate: string): Promise<unknown[]> {
-  const database = await getDbAsync();
-  const results = database.exec(`
-    SELECT te.*, t.title, t.color, t.status
-    FROM time_entries te
-    JOIN tasks t ON te.taskId = t.id
-    WHERE te.date >= ? AND te.date <= ?
-    ORDER BY te.date, te.startTime
-  `, [startDate, endDate]);
-  if (results.length === 0) return [];
-  
-  const columns = results[0].columns;
-  return results[0].values.map(row => {
-    const obj: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      obj[col] = row[i];
-    });
-    return obj;
-  });
-}
-
-export async function createTimeEntry(entry: Omit<import('./models').TimeEntry, 'id'>): Promise<number> {
-  const database = await getDbAsync();
-  database.run(
-    `INSERT INTO time_entries (taskId, date, startTime, endTime, duration)
-     VALUES (?, ?, ?, ?, ?)`,
-    [entry.taskId, entry.date, entry.startTime, entry.endTime, entry.duration]
-  );
-  const result = database.exec('SELECT last_insert_rowid() as id');
-  saveDb();
-  return result[0].values[0][0] as number;
-}
-
-export async function updateTimeEntry(id: number, entry: Partial<Omit<import('./models').TimeEntry, 'id'>>): Promise<void> {
-  const database = await getDbAsync();
-  const fields = Object.keys(entry).map(key => `${key} = ?`).join(', ');
-  const values = Object.values(entry);
-  database.run(`UPDATE time_entries SET ${fields} WHERE id = ?`, [...values, id]);
-  saveDb();
-}
-
-export async function deleteTimeEntry(id: number): Promise<void> {
-  const database = await getDbAsync();
-  database.run('DELETE FROM time_entries WHERE id = ?', [id]);
-  saveDb();
-}
-
-export async function getSetting(key: string): Promise<string | null> {
-  const database = await getDbAsync();
-  const results = database.exec('SELECT value FROM settings WHERE key = ?', [key]);
-  if (results.length === 0 || results[0].values.length === 0) return null;
-  return results[0].values[0][0] as string;
-}
-
-export async function setSetting(key: string, value: string): Promise<void> {
-  const database = await getDbAsync();
-  database.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, value]);
-  saveDb();
-}
-
-export async function getSettings(): Promise<Record<string, string>> {
-  const database = await getDbAsync();
-  const results = database.exec('SELECT key, value FROM settings');
-  if (results.length === 0) return {};
-  const obj: Record<string, string> = {};
-  results[0].values.forEach(row => {
-    obj[row[0] as string] = row[1] as string;
-  });
-  return obj;
-}
-
-export async function getTotalTimeForTask(taskId: number): Promise<number> {
-  const database = await getDbAsync();
-  const results = database.exec('SELECT SUM(duration) as total FROM time_entries WHERE taskId = ?', [taskId]);
-  if (results.length === 0 || results[0].values[0][0] === null) return 0;
-  return results[0].values[0][0] as number;
-}
-
-export async function getAllTimeEntries(): Promise<unknown[]> {
-  const database = await getDbAsync();
-  const results = database.exec(`
-    SELECT te.*, t.title, t.color, t.status
-    FROM time_entries te
-    JOIN tasks t ON te.taskId = t.id
-    ORDER BY te.date DESC, te.startTime DESC
-  `);
-  if (results.length === 0) return [];
-  
-  const columns = results[0].columns;
-  return results[0].values.map(row => {
-    const obj: Record<string, unknown> = {};
-    columns.forEach((col, i) => {
-      obj[col] = row[i];
-    });
-    return obj;
-  });
+export async function uploadAndImportData(file: File): Promise<void> {
+  const text = await file.text();
+  await importData(text);
 }

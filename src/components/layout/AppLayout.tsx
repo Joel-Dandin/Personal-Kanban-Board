@@ -1,17 +1,19 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { RiKanbanView, RiTimeLine, RiTimerLine, RiSettings4Line } from '@remixicon/react';
+import { RiDashboardLine, RiKanbanView, RiTimeLine, RiTimerLine, RiSettings4Line, RiBarChartLine } from '@remixicon/react';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
 
   const getActiveTab = () => {
     const path = location.pathname;
-    if (path === '/' || path.includes('kanban')) return 'kanban';
+    if (path === '/' || path.includes('dashboard')) return 'dashboard';
+    if (path.includes('kanban')) return 'kanban';
+    if (path.includes('plan')) return 'plan';
     if (path.includes('time')) return 'time';
     if (path.includes('timer')) return 'timer';
     if (path.includes('settings')) return 'settings';
-    return 'kanban';
+    return 'dashboard';
   };
 
   return (
@@ -25,11 +27,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <Tabs value={getActiveTab()} className="w-full">
-            <TabsList className="grid w-full max-w-md grid-cols-4">
+            <TabsList className="grid w-full max-w-xl grid-cols-6">
+              <TabsTrigger value="dashboard" asChild>
+                <Link to="/dashboard" className="flex items-center gap-2">
+                  <RiDashboardLine className="h-4 w-4" />
+                  <span className="hidden sm:inline">Dashboard</span>
+                </Link>
+              </TabsTrigger>
               <TabsTrigger value="kanban" asChild>
                 <Link to="/kanban" className="flex items-center gap-2">
                   <RiKanbanView className="h-4 w-4" />
                   <span className="hidden sm:inline">Kanban</span>
+                </Link>
+              </TabsTrigger>
+              <TabsTrigger value="plan" asChild>
+                <Link to="/plan" className="flex items-center gap-2">
+                  <RiBarChartLine className="h-4 w-4" />
+                  <span className="hidden sm:inline">Plan</span>
                 </Link>
               </TabsTrigger>
               <TabsTrigger value="time" asChild>

@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { TASK_COLORS } from '@/lib/models';
 import type { Task, TaskStatus } from '@/lib/models';
+
 interface TaskDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -32,26 +33,22 @@ export function TaskDialog({ open, onOpenChange, onSave, task }: TaskDialogProps
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<TaskStatus>('todo');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
   const [color, setColor] = useState(TASK_COLORS[5]);
+  const [estimatedHours, setEstimatedHours] = useState('');
 
   useEffect(() => {
     if (task) {
       setTitle(task.title);
       setDescription(task.description);
       setStatus(task.status);
-      setStartDate(task.startDate);
-      setEndDate(task.endDate);
       setColor(task.color);
+      setEstimatedHours(task.estimatedHours?.toString() || '');
     } else {
-      const today = format(new Date(), 'yyyy-MM-dd');
       setTitle('');
       setDescription('');
       setStatus('todo');
-      setStartDate(today);
-      setEndDate(today);
       setColor(TASK_COLORS[5]);
+      setEstimatedHours('');
     }
   }, [task, open]);
 
@@ -61,16 +58,15 @@ export function TaskDialog({ open, onOpenChange, onSave, task }: TaskDialogProps
       title,
       description,
       status,
-      startDate,
-      endDate,
       color,
+      estimatedHours: estimatedHours ? parseFloat(estimatedHours) : undefined,
     });
     onOpenChange(false);
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px]" forceMount>
         <DialogHeader>
           <DialogTitle>{task ? 'Edit Task' : 'Create New Task'}</DialogTitle>
           <DialogDescription>
@@ -133,28 +129,20 @@ export function TaskDialog({ open, onOpenChange, onSave, task }: TaskDialogProps
                 </div>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="startDate">Start Date</Label>
-                <Input
-                  id="startDate"
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="endDate">End Date</Label>
-                <Input
-                  id="endDate"
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  min={startDate}
-                  required
-                />
-              </div>
+            <div className="grid gap-2">
+              <Label htmlFor="estimatedHours">Estimated Hours</Label>
+              <Input
+                id="estimatedHours"
+                type="number"
+                step="0.5"
+                min="0"
+                value={estimatedHours}
+                onChange={(e) => setEstimatedHours(e.target.value)}
+                placeholder="e.g., 8 (optional)"
+              />
+              <p className="text-xs text-muted-foreground">
+                How many hours you expect this task to take
+              </p>
             </div>
           </div>
           <DialogFooter>

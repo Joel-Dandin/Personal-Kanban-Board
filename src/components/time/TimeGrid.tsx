@@ -14,13 +14,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { RiArrowLeftSLine, RiArrowRightSLine, RiTimeLine } from '@remixicon/react';
-import type { Task, TimeEntry } from '@/lib/models';
-import { getAllTasks, getTimeEntriesInRange, getSetting } from '@/lib/db';
+import { RiArrowLeftSLine, RiArrowRightSLine, RiTimeLine, RiArchiveLine } from '@remixicon/react';
+import type { Task, TimeEntry, Plan } from '@/lib/models';
+import { getAllTasks, getTimeEntriesInRange, getPlansInRange, getSetting } from '@/lib/db';
 
 export function TimeGrid() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [viewStartDate, setViewStartDate] = useState(() => {
     const today = new Date();
     const dayOfWeek = today.getDay();
@@ -45,12 +46,11 @@ export function TimeGrid() {
   useEffect(() => {
     const loadEntries = async () => {
       const start = format(viewStartDate, 'yyyy-MM-dd');
-      const end = format(
-        addDays(viewStartDate, viewDays - 1),
-        'yyyy-MM-dd'
-      );
+      const end = format(addDays(viewStartDate, viewDays - 1), 'yyyy-MM-dd');
       const entries = await getTimeEntriesInRange(start, end) as TimeEntry[];
       setTimeEntries(entries);
+      const allPlans = await getPlansInRange(start, end) as Plan[];
+      setPlans(allPlans);
     };
     loadEntries();
   }, [viewStartDate, viewDays]);
@@ -73,14 +73,96 @@ export function TimeGrid() {
     return timeEntries.filter((entry) => entry.date === dateStr);
   };
 
+  const getPlansForDay = (day: Date) => {
+    const dateStr = format(day, 'yyyy-MM-dd');
+    return plans.filter(plan => plan.date === dateStr);
+  };
+
+  const getTaskForEntry = (taskId: number) => {
+    return tasks.find(t => t.id === taskId);
+  };
+
   const calculatePosition = (startTime: string, duration: number) => {
-    const [hours, minutes] = startTime.split(':').map(Number);
-    const startMinutes = hours * 60 + minutes;
+    if (!startTime) return { top: 0, height: 20 };
+    const [h, minutes] = startTime.split(':').map(Number);
+    const startMinutes = h * 60 + minutes;
     const workStartMinutes = workStartHour * 60;
     const PIXELS_PER_MINUTE = 1;
     const top = (startMinutes - workStartMinutes) * PIXELS_PER_MINUTE;
     const height = duration * 60 * PIXELS_PER_MINUTE;
     return { top, height: Math.max(height, 20) };
+  };
+
+  const calculatePlanPosition = (plan: Plan) => {
+    if (!plan.startTime || !plan.endTime) {
+      return { top: 0, height: 60 };
+    }
+    const [startH, startM] = plan.startTime.split(':').map(Number);
+    const [endH, endM] = plan.endTime.split(':').map(Number);
+    const startMinutes = startH * 60 + startM;
+    const endMinutes = endH * 60 + endM;
+    const workStartMinutes = workStartHour * 60;
+    const PIXELS_PER_MINUTE = 1;
+    
+    const top = startMinutes - workStartMinutes;
+    const height = endMinutes - startMinutes;
+    
+    return {
+      top: Math.max(top, 0),
+      height: Math.max(height - 4, 20),
+    };
+  };
+
+  const calculateParallelPositions = <T extends { startTime: string; endTime: string }>(items: T[]) => {
+    if (items.length === 0) return [];
+    
+    const validItems = items.filter(item => item.startTime && item.endTime);
+    if (validItems.length === 0) return [];
+    
+    const sorted = [...validItems].sort((a, b) => {
+      const [aH, aM] = (a.startTime || '09:00').split(':').map(Number);
+      const [bH, bM] = (b.startTime || '09:00').split(':').map(Number);
+      return (aH * 60 + aM) - (bH * 60 + bM);
+    });
+    
+    const positions: { item: T; top: number; height: number; column: number }[] = [];
+    const columns: { endTime: string }[] = [];
+    
+    for (const item of sorted) {
+      const [startH, startM] = (item.startTime || '09:00').split(':').map(Number);
+      const [endH, endM] = (item.endTime || '17:30').split(':').map(Number);
+      const startMinutes = startH * 60 + startM;
+      const endMinutes = endH * 60 + endM;
+      
+      let column = 0;
+      for (let i = 0; i < columns.length; i++) {
+        const [colEndH, colEndM] = (columns[i].endTime || '17:30').split(':').map(Number);
+        const colEndMinutes = colEndH * 60 + colEndM;
+        if (colEndMinutes <= startMinutes) {
+          column = i;
+          break;
+        }
+        column = i + 1;
+      }
+      
+      if (columns[column]) {
+        columns[column] = { endTime: item.endTime || '17:30' };
+      } else {
+        columns.push({ endTime: item.endTime || '17:30' });
+      }
+      
+      const workStartMinutes = workStartHour * 60;
+      const PIXELS_PER_MINUTE = 1;
+      
+      positions.push({
+        item,
+        top: startMinutes - workStartMinutes,
+        height: endMinutes - startMinutes,
+        column,
+      });
+    }
+    
+    return positions;
   };
 
   const navigateWeek = (direction: 'prev' | 'next') => {
@@ -96,9 +178,9 @@ export function TimeGrid() {
     setViewStartDate(monday);
   };
 
-  const formatDuration = (hours: number) => {
-    const h = Math.floor(hours);
-    const m = Math.round((hours - h) * 60);
+  const formatDuration = (hrs: number) => {
+    const h = Math.floor(hrs);
+    const m = Math.round((hrs - h) * 60);
     if (h === 0) return `${m}m`;
     if (m === 0) return `${h}h`;
     return `${h}h ${m}m`;
@@ -179,47 +261,87 @@ export function TimeGrid() {
               ))}
             </div>
 
-            {days.map((day) => (
-              <div key={day.toISOString()} className="flex-1 border-r last:border-r-0 relative min-w-[100px]">
-                {hours.map((hour) => (
-                  <div
-                    key={hour}
-                    className="border-b h-[60px] bg-background/50"
-                    style={{
-                      backgroundImage:
-                        hour === Math.floor(workStartHour)
-                          ? 'linear-gradient(to bottom, transparent 50%, var(--muted) 50%)'
-                          : undefined,
-                    }}
-                  />
-                ))}
-
-                {getEntriesForDay(day).map((entry) => {
-                  const task = tasks.find((t) => t.id === entry.taskId);
-                  if (!task) return null;
-                  const { top, height } = calculatePosition(
-                    entry.startTime,
-                    entry.duration
-                  );
-                  return (
+            {days.map((day) => {
+              const dayPlans = getPlansForDay(day);
+              const dayEntries = getEntriesForDay(day);
+              const planPositions = calculateParallelPositions(dayPlans);
+              const entryPositions = calculateParallelPositions(dayEntries);
+              const maxColumns = Math.max(
+                planPositions.length > 0 ? Math.max(...planPositions.map(p => p.column)) + 1 : 0,
+                entryPositions.length > 0 ? Math.max(...entryPositions.map(p => p.column)) + 1 : 0
+              );
+              
+              return (
+                <div key={day.toISOString()} className="flex-1 border-r last:border-r-0 relative min-w-[100px]">
+                  {hours.map((hour) => (
                     <div
-                      key={entry.id}
-                      className="absolute left-1 right-1 rounded px-1 py-0.5 text-xs text-white overflow-hidden"
+                      key={hour}
+                      className="border-b h-[60px] bg-background/50"
                       style={{
-                        top: `${top}px`,
-                        height: `${height}px`,
-                        backgroundColor: task.color,
+                        backgroundImage:
+                          hour === Math.floor(workStartHour)
+                            ? 'linear-gradient(to bottom, transparent 50%, var(--muted) 50%)'
+                            : undefined,
                       }}
-                    >
-                      <div className="font-medium truncate">{task.title}</div>
-                      <div className="opacity-80 truncate">
-                        {entry.startTime} - {formatDuration(entry.duration)}
+                    />
+                  ))}
+
+                  {planPositions.map((pos, idx) => {
+                    const task = getTaskForEntry(pos.item.taskId);
+                    const columnWidth = maxColumns > 1 ? 100 / maxColumns : 100;
+                    const left = pos.column * columnWidth;
+                    const width = columnWidth - 2;
+                    
+                    return (
+                      <div
+                        key={`plan-${idx}`}
+                        className="absolute rounded border-2 border-dashed px-1 py-0.5 text-xs overflow-hidden"
+                        style={{
+                          top: `${pos.top}px`,
+                          height: `${pos.height}px`,
+                          left: `${left}%`,
+                          width: `${width}%`,
+                          backgroundColor: `${task?.color || '#3b82f6'}20`,
+                          borderColor: task?.color || '#3b82f6',
+                        }}
+                        title={pos.item.name}
+                      >
+                        <div className="font-medium truncate flex items-center gap-1" style={{ color: task?.color || '#3b82f6' }}>
+                          <RiArchiveLine className="h-3 w-3 flex-shrink-0" />
+                          <span className="truncate">{pos.item.name}</span>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
+                    );
+                  })}
+
+                  {entryPositions.map((pos, idx) => {
+                    const task = getTaskForEntry(pos.item.taskId);
+                    const columnWidth = maxColumns > 1 ? 100 / maxColumns : 100;
+                    const left = pos.column * columnWidth;
+                    const width = columnWidth - 2;
+                    
+                    return (
+                      <div
+                        key={`entry-${idx}`}
+                        className="absolute rounded px-1 py-0.5 text-xs text-white overflow-hidden z-10"
+                        style={{
+                          top: `${pos.top}px`,
+                          height: `${pos.height}px`,
+                          left: `${left}%`,
+                          width: `${width}%`,
+                          backgroundColor: task?.color || '#3b82f6',
+                        }}
+                      >
+                        <div className="font-medium truncate">{task?.title || 'Unknown'}</div>
+                        <div className="opacity-80 truncate text-[10px]">
+                          {pos.item.startTime} - {formatDuration(pos.item.duration)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

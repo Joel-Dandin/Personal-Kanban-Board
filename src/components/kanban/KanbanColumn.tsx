@@ -13,6 +13,7 @@ interface KanbanColumnProps {
   totalTimes: Record<number, number>;
   onEditTask: (task: Task) => void;
   onDeleteTask: (taskId: number) => void;
+  onViewDetails: (task: Task) => void;
 }
 
 export function KanbanColumn({
@@ -22,6 +23,7 @@ export function KanbanColumn({
   totalTimes,
   onEditTask,
   onDeleteTask,
+  onViewDetails,
 }: KanbanColumnProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
 
@@ -47,6 +49,7 @@ export function KanbanColumn({
               totalTime={totalTimes[task.id] || 0}
               onEdit={onEditTask}
               onDelete={onDeleteTask}
+              onViewDetails={onViewDetails}
             />
           ))}
         </div>
