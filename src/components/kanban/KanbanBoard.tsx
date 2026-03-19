@@ -49,72 +49,73 @@ export function KanbanBoard() {
     })
   );
 
-  const loadTasks = useCallback(async () => {
-    try {
-      const allTasks = await getAllTasks() as Task[];
-      setTasks(allTasks);
+const loadTasks = useCallback(async () => {
+  try {
+    const allTasks = await getAllTasks() as Task[];
+    setTasks(allTasks);
 
-      const times: Record<number, number> = {};
-      const plans: Record<number, Plan[]> = {};
-      for (const task of allTasks) {
-        times[task.id] = await getTotalTimeForTask(task.id);
-        plans[task.id] = await getPlansForTask(task.id);
-      }
-      setTotalTimes(times);
-      setTaskPlans(plans);
-    } catch (error) {
-      console.error('Error loading tasks:', error);
+    // Fetch times and plans sequentially to avoid potential issues
+    const times: Record<number, number> = {};
+    const plans: Record<number, Plan[]> = {};
+    for (const task of allTasks) {
+      times[task.id] = await getTotalTimeForTask(task.id);
+      plans[task.id] = await getPlansForTask(task.id);
     }
-  }, []);
+    setTotalTimes(times);
+    setTaskPlans(plans);
+  } catch (error) {
+    console.error('Error loading tasks:', error);
+  }
+}, []); // Empty deps since this should only run once on mount and be called manually
 
   useEffect(() => {
     loadTasks();
   }, [loadTasks]);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-    setActiveTask(null);
+const handleDragEnd = async (event: DragEndEvent) => {
+  const { active, over } = event;
+  setActiveTask(null);
 
-    if (!over) return;
+  if (!over) return;
 
-    const activeId = active.id as number;
-    const overId = over.id as string;
+  const activeId = active.id as number;
+  const overId = over.id as string;
 
-    const activeTaskItem = tasks.find((t) => t.id === activeId);
-    if (!activeTaskItem) return;
+  const activeTaskItem = tasks.find((t) => t.id === activeId);
+  if (!activeTaskItem) return;
 
-    const overColumn = COLUMNS.find((c) => c.id === overId);
-    if (overColumn) {
-      await updateTask(activeId, { status: overColumn.id });
-      loadTasks();
-      return;
-    }
+  const overColumn = COLUMNS.find((c) => c.id === overId);
+  if (overColumn) {
+    await updateTask(activeId, { status: overColumn.id });
+    await loadTasks(); // Await loadTasks to prevent rapid successive calls
+    return;
+  }
 
-    const overTask = tasks.find((t) => t.id === overId);
-    if (overTask && overTask.status !== activeTaskItem.status) {
-      await updateTask(activeId, { status: overTask.status });
-      loadTasks();
-    }
-  };
+  const overTask = tasks.find((t) => t.id === overId);
+  if (overTask && overTask.status !== activeTaskItem.status) {
+    await updateTask(activeId, { status: overTask.status });
+    await loadTasks(); // Await loadTasks to prevent rapid successive calls
+  }
+};
 
   const handleDragStart = (event: { active: { id: unknown } }) => {
     const task = tasks.find((t) => t.id === event.active.id);
     setActiveTask(task || null);
   };
 
-  const handleSaveTask = async (taskData: Omit<Task, 'id' | 'createdAt'>) => {
-    try {
-      if (editingTask) {
-        await updateTask(editingTask.id, taskData);
-      } else {
-        await createTask(taskData);
-      }
-      await loadTasks();
-      setEditingTask(null);
-    } catch (error) {
-      console.error('Error saving task:', error);
+const handleSaveTask = async (taskData: Omit<Task, 'id' | 'createdAt'>) => {
+  try {
+    if (editingTask) {
+      await updateTask(editingTask.id, taskData);
+    } else {
+      await createTask(taskData);
     }
-  };
+    await loadTasks();
+    setEditingTask(null);
+  } catch (error) {
+    console.error('Error saving task:', error);
+  }
+};
 
   const handleEditTask = (task: Task) => {
     setEditingTask(task);
@@ -126,12 +127,12 @@ export function KanbanBoard() {
     setViewDetailsOpen(true);
   };
 
-  const handleDeleteTask = async (taskId: number) => {
-    if (confirm('Are you sure you want to delete this task?')) {
-      await deleteTask(taskId);
-      loadTasks();
-    }
-  };
+const handleDeleteTask = async (taskId: number) => {
+  if (confirm('Are you sure you want to delete this task?')) {
+    await deleteTask(taskId);
+    loadTasks();
+  }
+};
 
   const getTasksByStatus = (status: TaskStatus) => {
     return tasks.filter((task) => task.status === status);
